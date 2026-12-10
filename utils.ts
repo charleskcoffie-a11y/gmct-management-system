@@ -554,8 +554,7 @@ export function toCsv(data: any[]): string {
             headers.map(header => {
                 const value = row[header];
                 const strValue = (value === null || value === undefined) ? '' : String(value);
-                // Handle commas within values by wrapping in quotes
-                return strValue.includes(',') || strValue.includes('\n') ? `"${strValue}"` : strValue;
+                return /[",\r\n]/.test(strValue) ? `"${strValue.replace(/"/g, '""')}"` : strValue;
             }).join(',')
         )
     ];

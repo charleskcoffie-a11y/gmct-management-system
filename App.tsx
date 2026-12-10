@@ -14,7 +14,7 @@ import BulkChildrenMinistryModal from './components/BulkChildrenMinistryModal';
 
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useSupabaseAutoSync } from './hooks/useSupabaseAutoSync';
-import { sanitizeEntry, sanitizeMember, sanitizeUser, sanitizeSettings, sanitizeWeeklyHistoryRecord, capitalize, sanitizeDevelopmentFundEntry, formatCurrency, isMonthLocked, sanitizeNoNameEntry, sanitizeHarvestEntry, getNowEST, getTodayEST, isEntryWindowOpen, formatMethod } from './utils';
+import { sanitizeEntry, sanitizeMember, sanitizeUser, sanitizeSettings, sanitizeWeeklyHistoryRecord, capitalize, sanitizeDevelopmentFundEntry, formatCurrency, isMonthLocked, sanitizeNoNameEntry, sanitizeHarvestEntry, getNowEST, getTodayEST, isEntryWindowOpen, formatMethod, toCsv } from './utils';
 import type { Entry, Member, Settings, User, UserRole, Tab, CloudState, WeeklyHistoryRecord, DevelopmentFundEntry, EntryType, MonthLock, NoNameEntry, HarvestEntry, ClassLeader, SundayLock, Requisition, ParkingReceipt, WesleyHallReceipt } from './types';
 import { DEFAULT_CURRENCY, DEFAULT_MAX_CLASSES, SUPABASE_URL, SUPABASE_KEY } from './constants';
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
@@ -416,6 +416,39 @@ const App: React.FC = () => {
         });
         return sortableEntries;
     }, [entries, sortConfig, membersMap, membersByNameMap, searchFilter, classFilter, typeFilter, startDateFilter, endDateFilter, showDeleted, dayBornFilter]);
+
+    const handleFinancialExportCsv = () => {
+        if (!currentUser || !['admin', 'finance-chair', 'finance-team'].includes(currentUser.role)) {
+            alert('You do not have permission to export financial records.');
+            return;
+        }
+        if (filteredAndSortedEntries.length === 0) {
+            alert('No financial records match the current filters.');
+            return;
+        }
+
+        const exportData = filteredAndSortedEntries.map(entry => {
+            const member = membersMap.get(entry.memberID) || membersByNameMap.get((entry.memberName || '').trim().toLowerCase());
+            return {
+                date: entry.date,
+                memberName: entry.memberName,
+                memberNumber: member?.memberNumber || '',
+                classNumber: entry.classNumber || member?.classNumber || '',
+                category: entry.type === 'harvest' ? 'Main Harvest' : entry.type === 'dayborn-levy' ? 'DayBorn Levy' : entry.type.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()),
+                amount: entry.amount,
+                paymentMethod: entry.method,
+                note: entry.note || '',
+                status: isDeletedFlag(entry.deleted) ? 'Deleted' : 'Active',
+            };
+        });
+        const dateName = startDateFilter || endDateFilter ? `${startDateFilter || 'start'}-to-${endDateFilter || 'end'}` : 'all-dates';
+        const blob = new Blob([toCsv(exportData)], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `financial-records-${dateName}.csv`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+    };
 
     // Group entries by date
     const entriesByDate = useMemo(() => {
@@ -1018,7 +1051,7 @@ const App: React.FC = () => {
                 return (
                     <div className="space-y-6">
                         <div className="bg-gradient-to-br from-slate-50 to-blue-50 p-8 rounded-2xl shadow-lg border-2 border-slate-200">
-                            <div className="flex justify-between items-center">
+                            <div className="flex flex-wrap justify-between items-center gap-3">
                                 <div>
                                     <div className="flex items-center gap-4 mb-3">
                                         <div className="bg-gradient-to-br from-blue-500 to-cyan-500 p-4 rounded-xl shadow-md">
@@ -1056,6 +1089,12 @@ const App: React.FC = () => {
                                 </svg>
                                 Children's Ministry Collection
                                 </button>
+                                {['admin', 'finance-chair', 'finance-team'].includes(currentUser.role) && (
+                                    <button onClick={handleFinancialExportCsv} className="bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg text-base flex items-center gap-3 transition-all hover:from-emerald-600 hover:to-teal-700 hover:scale-105">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M3 3a1 1 0 011-1h7a1 1 0 01.707.293l5 5A1 1 0 0117 8v9a1 1 0 01-1 1H4a1 1 0 01-1-1V3zm8 1.414V8h3.586L11 4.414zM6 11a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h4a1 1 0 100-2H7z" clipRule="evenodd" /></svg>
+                                        Export CSV
+                                    </button>
+                                )}
                             </div>
                         </div>
 
